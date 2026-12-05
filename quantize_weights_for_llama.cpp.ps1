@@ -133,7 +133,9 @@ function Invoke-ImportanceMatrix {
             --file '${trainingDataPath}' ``
             --chunks ${trainingDataChunks} ``
             --output '${partialOutputPath}' ``
-            $(if ($Cpu) {'--gpu-layers 0'} else {'--gpu-layers 999'})"
+            --nextn ``
+            -b 512 ``
+            $(if ($Cpu) {'--gpu-layers 0'} else {'--no-host'})"
     } finally {
         $env:CUDA_VISIBLE_DEVICES = $visibleDevices
     }

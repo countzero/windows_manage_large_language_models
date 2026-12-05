@@ -17,6 +17,7 @@ Think batch quantization like https://huggingface.co/TheBloke does it, but on yo
 - Detects EAGLE3 speculative-decoding drafts and converts them to an `eagle3-` prefixed draft `GGUF`
 - Detects DFlash / DSpark block-diffusion drafts and converts them to a `dflash-` / `dspark-` prefixed draft `GGUF`
 - Skips a model with a single explanatory message when its conversion fails, instead of cascading into failed importance matrix and quantization runs
+- Collects importance matrix data for MTP / NextN layers and keeps an importance matrix only from a completed run
 
 ## Installation
 
@@ -45,11 +46,10 @@ LLAMA_CPP_DIRECTORY=C:\windows_llama.cpp\vendor\llama.cpp
 # Path to the training data for computing the importance matrix.
 TRAINING_DATA=C:\windows_llama.cpp\vendor\bartowski1182\calibration_datav5.txt
 
-# This can be used to significantly reduce the time to compute the
-# importance matrix without increasing the final perplexity.
-# We are using 20 chunks (~10k tokens) from the training data.
+# Number of chunks of the training data used to compute the
+# importance matrix. A value of -1 uses the whole training data.
 # @see https://github.com/ggerganov/llama.cpp/discussions/5263
-TRAINING_DATA_CHUNKS=20
+TRAINING_DATA_CHUNKS=-1
 
 # Path to the Git repositories containing the models.
 SOURCE_DIRECTORY=.\source

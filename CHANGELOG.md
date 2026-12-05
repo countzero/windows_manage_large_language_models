@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Collect importance matrix data for MTP / NextN layers (`--nextn`)
+
+### Changed
+- Compute the importance matrix with a batch size of 512 and `--no-host` on the GPU, leaving the layer offload to llama.cpp's automatic fit instead of `--gpu-layers 999`
+- Use the whole calibration data (`TRAINING_DATA_CHUNKS=-1`) of `calibration_datav5.txt` in the `.env` template
+
 ### Fixed
 - Stop accepting a truncated importance matrix from a crashed llama-imatrix run, which saves to its output file every 10 chunks and so left a file that skipped both the CPU fallback and every later recomputation
 
