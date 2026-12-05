@@ -18,6 +18,7 @@ Think batch quantization like https://huggingface.co/TheBloke does it, but on yo
 - Detects DFlash / DSpark block-diffusion drafts and converts them to a `dflash-` / `dspark-` prefixed draft `GGUF`
 - Skips a model with a single explanatory message when its conversion fails, instead of cascading into failed importance matrix and quantization runs
 - Collects importance matrix data for MTP / NextN layers and keeps an importance matrix only from a completed run
+- Applies an optional per-model tensor type file (`tensor_types\<model>.txt`) to quantize selected tensors at a fixed type
 
 ## Installation
 

@@ -1,0 +1,12 @@
+attn_=q8_0
+ssm_out=q8_0
+ssm_beta_alpha=f32
+_shexp=q8_0
+hc_=q8_0
+ple_key=q8_0
+ple_value=q8_0
+ple_conv1d=f32
+nextn\.=q8_0
+blk\.40\.ffn_.*_exps=q4_0
+per_layer_token_embd=q8_0
+token_embd=q8_0

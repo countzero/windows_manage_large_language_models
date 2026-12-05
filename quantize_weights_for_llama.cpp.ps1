@@ -244,6 +244,9 @@ ForEach ($repositoryName in $repositoryDirectories) {
     # they are relatively small but take a _very_ long time to compute.
     $importanceMatrixPath = Join-Path -Path $importanceMatrixDirectory -ChildPath "${repositoryName}.importance-matrix.gguf"
 
+    # Passed ahead of every other --tensor-type rule: the first match wins (AGENTS.md).
+    $tensorTypeFilePath = "${PSScriptRoot}\tensor_types\${repositoryName}.txt"
+
     # If a repository already contains an unquantized GGUF file we are using it directly.
     $unquantizedModelPathFromSource = Join-Path -Path $sourceDirectory -ChildPath $repositoryName | Join-Path -ChildPath "${repositoryName}.gguf"
     $unqantizedModelAvailableInSource = (Test-Path -Path $unquantizedModelPathFromSource)
@@ -351,6 +354,7 @@ ForEach ($repositoryName in $repositoryDirectories) {
 
                 Invoke-Expression "${llamaCppDirectory}\build\bin\Release\llama-quantize.exe ``
                     $(if (Test-Path -Path $importanceMatrixPath) {"--imatrix '${importanceMatrixPath}'"}) ``
+                    $(if (Test-Path -Path $tensorTypeFilePath) {"--tensor-type-file '${tensorTypeFilePath}'"}) ``
                     ${missingImatrixOverrides} ``
                     --tensor-type 'blk\.[0-9]+\.nextn\..*=$($draftTensorType.ToLower())' ``
                     --tensor-type 'mtp\..*=$($draftTensorType.ToLower())' ``

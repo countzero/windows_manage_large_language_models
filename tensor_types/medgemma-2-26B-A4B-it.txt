@@ -1,0 +1,2 @@
+attn_=q8_0
+ffn_(gate|up|down)\.weight=q8_0
