@@ -30,7 +30,7 @@ Both scripts read configuration from `.env` in the project root.
 2. **`quantize_weights_for_llama.cpp.ps1`** — For each model in `SOURCE_DIRECTORY`:
    - Generates multimodal projector files (`mmproj.{model}.{type}.gguf`) for vision-capable models using `convert_hf_to_gguf.py --mmproj`
    - Converts HuggingFace format to unquantized GGUF via `convert_hf_to_gguf.py` (skipped if source already contains a `.gguf`)
-   - Computes importance matrix via `llama-imatrix.exe` (GPU first, CPU fallback), cached in `IMPORTANCE_MATRIX_DIRECTORY`
+   - Computes importance matrix via `llama-imatrix.exe` (GPU first, CPU fallback) through `Invoke-ImportanceMatrix`, cached in `IMPORTANCE_MATRIX_DIRECTORY`. A run writes `{model}.importance-matrix.partial.gguf`, which is renamed only on exit code 0
    - Quantizes to each configured type via `llama-quantize.exe` with imatrix
    - Cleans up intermediate unquantized GGUF (preserves source-provided ones and cached importance matrices)
 

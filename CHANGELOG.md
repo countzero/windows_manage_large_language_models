@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Stop accepting a truncated importance matrix from a crashed llama-imatrix run, which saves to its output file every 10 chunks and so left a file that skipped both the CPU fallback and every later recomputation
+
 ## [1.14.3] - 2026-11-25
 
 ### Fixed

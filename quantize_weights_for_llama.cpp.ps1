@@ -105,6 +105,44 @@ function Resolve-DraftTargetRepository {
     return $null
 }
 
+# llama-imatrix saves to --output every 10 chunks, so a crashed run would leave a
+# truncated matrix that the cache check accepts. It writes to a partial file that
+# only a successful run moves into place.
+#
+# The CPU run hides the GPUs because a CUDA build still allocates compute buffers
+# on them at --gpu-layers 0 (https://github.com/ggml-org/llama.cpp/issues/32910).
+function Invoke-ImportanceMatrix {
+    param(
+        [Parameter(Mandatory)] [string] $ModelPath,
+        [Parameter(Mandatory)] [string] $OutputPath,
+        [switch] $Cpu
+    )
+
+    $partialOutputPath = $OutputPath -replace '\.gguf$', '.partial.gguf'
+
+    Write-Host "Computing importance matrix for ${ModelPath} at ${OutputPath} on $(if ($Cpu) {'CPU'} else {'GPU'})..." -ForegroundColor "DarkYellow"
+
+    $visibleDevices = $env:CUDA_VISIBLE_DEVICES
+    if ($Cpu) {
+        $env:CUDA_VISIBLE_DEVICES = "-1"
+    }
+
+    try {
+        Invoke-Expression "${llamaCppDirectory}\build\bin\Release\llama-imatrix.exe ``
+            --model '${ModelPath}' ``
+            --file '${trainingDataPath}' ``
+            --chunks ${trainingDataChunks} ``
+            --output '${partialOutputPath}' ``
+            $(if ($Cpu) {'--gpu-layers 0'} else {'--gpu-layers 999'})"
+    } finally {
+        $env:CUDA_VISIBLE_DEVICES = $visibleDevices
+    }
+
+    if ($LASTEXITCODE -eq 0 -and (Test-Path -Path $partialOutputPath)) {
+        Move-Item -Path $partialOutputPath -Destination $OutputPath -Force
+    }
+}
+
 Write-Host "Quantizing $($repositoryDirectories.Length) large language models." -ForegroundColor "Yellow"
 
 conda activate llama.cpp
@@ -258,36 +296,11 @@ ForEach ($repositoryName in $repositoryDirectories) {
             # We are computing an importance matrix to enhance the quality of the models.
             # https://github.com/ggml-org/llama.cpp/tree/master/tools/imatrix
             if (!(Test-Path -Path $importanceMatrixPath)) {
-
-                Write-Host "Computing importance matrix for ${unquantizedModelPath} at ${importanceMatrixPath} on GPU..." -ForegroundColor "DarkYellow"
-
-                Invoke-Expression "${llamaCppDirectory}\build\bin\Release\llama-imatrix.exe ``
-                    --model '${unquantizedModelPath}' ``
-                    --file '${trainingDataPath}' ``
-                    --chunks ${trainingDataChunks} ``
-                    --output '${importanceMatrixPath}' ``
-                    --gpu-layers 999"
+                Invoke-ImportanceMatrix -ModelPath $unquantizedModelPath -OutputPath $importanceMatrixPath
             }
 
-            # We are falling back to CPU only importance matrix generation. The GPUs
-            # are hidden because a CUDA build still allocates compute buffers on them
-            # at --gpu-layers 0 (https://github.com/ggml-org/llama.cpp/issues/32910).
             if (!(Test-Path -Path $importanceMatrixPath)) {
-
-                Write-Host "Computing importance matrix for ${unquantizedModelPath} at ${importanceMatrixPath} on CPU..." -ForegroundColor "DarkYellow"
-
-                $visibleDevices = $env:CUDA_VISIBLE_DEVICES
-                $env:CUDA_VISIBLE_DEVICES = "-1"
-                try {
-                    Invoke-Expression "${llamaCppDirectory}\build\bin\Release\llama-imatrix.exe ``
-                        --model '${unquantizedModelPath}' ``
-                        --file '${trainingDataPath}' ``
-                        --chunks ${trainingDataChunks} ``
-                        --output '${importanceMatrixPath}' ``
-                        --gpu-layers 0"
-                } finally {
-                    $env:CUDA_VISIBLE_DEVICES = $visibleDevices
-                }
+                Invoke-ImportanceMatrix -ModelPath $unquantizedModelPath -OutputPath $importanceMatrixPath -Cpu
             }
 
             # llama-imatrix does not traverse MTP / NextN blocks during a standard
