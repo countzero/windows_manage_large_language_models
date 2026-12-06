@@ -105,6 +105,46 @@ function Resolve-DraftTargetRepository {
     return $null
 }
 
+# llama-imatrix saves to --output every 10 chunks, so a crashed run would leave a
+# truncated matrix that the cache check accepts. It writes to a partial file that
+# only a successful run moves into place.
+#
+# The CPU run hides the GPUs because a CUDA build still allocates compute buffers
+# on them at --gpu-layers 0 (https://github.com/ggml-org/llama.cpp/issues/32910).
+function Invoke-ImportanceMatrix {
+    param(
+        [Parameter(Mandatory)] [string] $ModelPath,
+        [Parameter(Mandatory)] [string] $OutputPath,
+        [switch] $Cpu
+    )
+
+    $partialOutputPath = $OutputPath -replace '\.gguf$', '.partial.gguf'
+
+    Write-Host "Computing importance matrix for ${ModelPath} at ${OutputPath} on $(if ($Cpu) {'CPU'} else {'GPU'})..." -ForegroundColor "DarkYellow"
+
+    $visibleDevices = $env:CUDA_VISIBLE_DEVICES
+    if ($Cpu) {
+        $env:CUDA_VISIBLE_DEVICES = "-1"
+    }
+
+    try {
+        Invoke-Expression "${llamaCppDirectory}\build\bin\Release\llama-imatrix.exe ``
+            --model '${ModelPath}' ``
+            --file '${trainingDataPath}' ``
+            --chunks ${trainingDataChunks} ``
+            --output '${partialOutputPath}' ``
+            --nextn ``
+            -b 512 ``
+            $(if ($Cpu) {'--gpu-layers 0'} else {'--no-host'})"
+    } finally {
+        $env:CUDA_VISIBLE_DEVICES = $visibleDevices
+    }
+
+    if ($LASTEXITCODE -eq 0 -and (Test-Path -Path $partialOutputPath)) {
+        Move-Item -Path $partialOutputPath -Destination $OutputPath -Force
+    }
+}
+
 Write-Host "Quantizing $($repositoryDirectories.Length) large language models." -ForegroundColor "Yellow"
 
 conda activate llama.cpp
@@ -199,10 +239,14 @@ ForEach ($repositoryName in $repositoryDirectories) {
     }
 
     $unquantizedModelPath = Join-Path -Path $cacheDirectory -ChildPath "${repositoryName}.gguf"
+    $quantizationFailed = $false
 
     # Note that we are not removing *.importance-matrix.gguf files because
     # they are relatively small but take a _very_ long time to compute.
     $importanceMatrixPath = Join-Path -Path $importanceMatrixDirectory -ChildPath "${repositoryName}.importance-matrix.gguf"
+
+    # Passed ahead of every other --tensor-type rule: the first match wins (AGENTS.md).
+    $tensorTypeFilePath = "${PSScriptRoot}\tensor_types\${repositoryName}.txt"
 
     # If a repository already contains an unquantized GGUF file we are using it directly.
     $unquantizedModelPathFromSource = Join-Path -Path $sourceDirectory -ChildPath $repositoryName | Join-Path -ChildPath "${repositoryName}.gguf"
@@ -258,36 +302,11 @@ ForEach ($repositoryName in $repositoryDirectories) {
             # We are computing an importance matrix to enhance the quality of the models.
             # https://github.com/ggml-org/llama.cpp/tree/master/tools/imatrix
             if (!(Test-Path -Path $importanceMatrixPath)) {
-
-                Write-Host "Computing importance matrix for ${unquantizedModelPath} at ${importanceMatrixPath} on GPU..." -ForegroundColor "DarkYellow"
-
-                Invoke-Expression "${llamaCppDirectory}\build\bin\Release\llama-imatrix.exe ``
-                    --model '${unquantizedModelPath}' ``
-                    --file '${trainingDataPath}' ``
-                    --chunks ${trainingDataChunks} ``
-                    --output '${importanceMatrixPath}' ``
-                    --gpu-layers 999"
+                Invoke-ImportanceMatrix -ModelPath $unquantizedModelPath -OutputPath $importanceMatrixPath
             }
 
-            # We are falling back to CPU only importance matrix generation. The GPUs
-            # are hidden because a CUDA build still allocates compute buffers on them
-            # at --gpu-layers 0 (https://github.com/ggml-org/llama.cpp/issues/32910).
             if (!(Test-Path -Path $importanceMatrixPath)) {
-
-                Write-Host "Computing importance matrix for ${unquantizedModelPath} at ${importanceMatrixPath} on CPU..." -ForegroundColor "DarkYellow"
-
-                $visibleDevices = $env:CUDA_VISIBLE_DEVICES
-                $env:CUDA_VISIBLE_DEVICES = "-1"
-                try {
-                    Invoke-Expression "${llamaCppDirectory}\build\bin\Release\llama-imatrix.exe ``
-                        --model '${unquantizedModelPath}' ``
-                        --file '${trainingDataPath}' ``
-                        --chunks ${trainingDataChunks} ``
-                        --output '${importanceMatrixPath}' ``
-                        --gpu-layers 0"
-                } finally {
-                    $env:CUDA_VISIBLE_DEVICES = $visibleDevices
-                }
+                Invoke-ImportanceMatrix -ModelPath $unquantizedModelPath -OutputPath $importanceMatrixPath -Cpu
             }
 
             # llama-imatrix does not traverse MTP / NextN blocks during a standard
@@ -336,19 +355,29 @@ ForEach ($repositoryName in $repositoryDirectories) {
 
                 Invoke-Expression "${llamaCppDirectory}\build\bin\Release\llama-quantize.exe ``
                     $(if (Test-Path -Path $importanceMatrixPath) {"--imatrix '${importanceMatrixPath}'"}) ``
+                    $(if (Test-Path -Path $tensorTypeFilePath) {"--tensor-type-file '${tensorTypeFilePath}'"}) ``
                     ${missingImatrixOverrides} ``
                     --tensor-type 'blk\.[0-9]+\.nextn\..*=$($draftTensorType.ToLower())' ``
                     --tensor-type 'mtp\..*=$($draftTensorType.ToLower())' ``
                     '${unquantizedModelPath}' ``
                     '${quantizedModelPath}' ``
                     '${type}'"
+
+                # A failed run leaves a file that passes Test-Path (AGENTS.md).
+                if ($LASTEXITCODE -ne 0) {
+
+                    Remove-Item -Path $quantizedModelPath -Force -ErrorAction SilentlyContinue
+                    $quantizationFailed = $true
+
+                    Write-Host "Failed to quantize '${repositoryName}' to ${type}: llama-quantize exited with code ${LASTEXITCODE}, see its output above. The intermediate ${unquantizedModelPath} is kept for a re-run once the cause is fixed." -ForegroundColor "Red"
+                }
             }
         }
     }
 
     # We are exclusively removing unquantized models we created.
     # An unquantized model in the repository is left untouched.
-    if ((Test-Path -Path $unquantizedModelPath) -and !($unqantizedModelAvailableInSource)) {
+    if ((Test-Path -Path $unquantizedModelPath) -and !($unqantizedModelAvailableInSource) -and !$quantizationFailed) {
 
         Write-Host "Removing intermediate unquantized model ${unquantizedModelPath}..." -ForegroundColor "DarkYellow"
         Remove-Item "${unquantizedModelPath}" -Recurse -Force

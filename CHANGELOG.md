@@ -6,6 +6,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.15.0] - 2026-12-06
+
+### Added
+- Apply an optional per-model tensor type file `tensor_types\<model>.txt` via `--tensor-type-file`, ahead of the missing-imatrix pins so its rules take precedence
+- Add tensor type files for Qwen4-35B-A3B and medgemma-2-26B-A4B-it
+- Collect importance matrix data for MTP / NextN layers (`--nextn`)
+
+### Changed
+- Compute the importance matrix with a batch size of 512 and `--no-host` on the GPU, leaving the layer offload to llama.cpp's automatic fit instead of `--gpu-layers 999`
+- Use the whole calibration data (`TRAINING_DATA_CHUNKS=-1`) of `calibration_datav5.txt` in the `.env` template
+
+### Fixed
+- Report a failed llama-quantize run in red, delete its half-written GGUF and keep the intermediate unquantized GGUF; the run used to delete the intermediate and leave a GGUF with a zeroed header that the next run skipped as done
+- Keep the Qwen4-35B-A3B n-gram convolution (`ple_conv1d`) at its source type BF16; its importance matrix entry does not match the tensor's 4-wide rows, so llama-quantize aborted on any conversion of it
+- Stop accepting a truncated importance matrix from a crashed llama-imatrix run, which saves to its output file every 10 chunks and so left a file that skipped both the CPU fallback and every later recomputation
+
 ## [1.14.3] - 2026-11-25
 
 ### Fixed
