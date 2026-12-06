@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Use the whole calibration data (`TRAINING_DATA_CHUNKS=-1`) of `calibration_datav5.txt` in the `.env` template
 
 ### Fixed
+- Report a failed llama-quantize run in red, delete its half-written GGUF and keep the intermediate unquantized GGUF; the run used to delete the intermediate and leave a GGUF with a zeroed header that the next run skipped as done
 - Keep the Qwen4-35B-A3B n-gram convolution (`ple_conv1d`) at its source type BF16; its importance matrix entry does not match the tensor's 4-wide rows, so llama-quantize aborted on any conversion of it
 - Stop accepting a truncated importance matrix from a crashed llama-imatrix run, which saves to its output file every 10 chunks and so left a file that skipped both the CPU fallback and every later recomputation
 

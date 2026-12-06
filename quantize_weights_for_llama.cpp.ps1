@@ -239,6 +239,7 @@ ForEach ($repositoryName in $repositoryDirectories) {
     }
 
     $unquantizedModelPath = Join-Path -Path $cacheDirectory -ChildPath "${repositoryName}.gguf"
+    $quantizationFailed = $false
 
     # Note that we are not removing *.importance-matrix.gguf files because
     # they are relatively small but take a _very_ long time to compute.
@@ -361,13 +362,22 @@ ForEach ($repositoryName in $repositoryDirectories) {
                     '${unquantizedModelPath}' ``
                     '${quantizedModelPath}' ``
                     '${type}'"
+
+                # A failed run leaves a file that passes Test-Path (AGENTS.md).
+                if ($LASTEXITCODE -ne 0) {
+
+                    Remove-Item -Path $quantizedModelPath -Force -ErrorAction SilentlyContinue
+                    $quantizationFailed = $true
+
+                    Write-Host "Failed to quantize '${repositoryName}' to ${type}: llama-quantize exited with code ${LASTEXITCODE}, see its output above. The intermediate ${unquantizedModelPath} is kept for a re-run once the cause is fixed." -ForegroundColor "Red"
+                }
             }
         }
     }
 
     # We are exclusively removing unquantized models we created.
     # An unquantized model in the repository is left untouched.
-    if ((Test-Path -Path $unquantizedModelPath) -and !($unqantizedModelAvailableInSource)) {
+    if ((Test-Path -Path $unquantizedModelPath) -and !($unqantizedModelAvailableInSource) -and !$quantizationFailed) {
 
         Write-Host "Removing intermediate unquantized model ${unquantizedModelPath}..." -ForegroundColor "DarkYellow"
         Remove-Item "${unquantizedModelPath}" -Recurse -Force
