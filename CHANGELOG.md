@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.15.0] - 2026-12-06
+
 ### Added
 - Apply an optional per-model tensor type file `tensor_types\<model>.txt` via `--tensor-type-file`, ahead of the missing-imatrix pins so its rules take precedence
 - Add tensor type files for Qwen4-35B-A3B and medgemma-2-26B-A4B-it
